@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+server/data/
+.DS_Store
+*.log
+.npm-cache/
+playwright-report/
+test-results/
