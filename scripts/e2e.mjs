@@ -3,6 +3,10 @@ import fs from 'node:fs/promises'
 
 const baseURL = process.env.TEST_BASE_URL || 'http://127.0.0.1:8787'
 const executablePath = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+const expectedAiMode = process.env.EXPECTED_AI_MODE || 'llm+rag'
+const httpCredentials = process.env.TEST_USERNAME
+  ? { username: process.env.TEST_USERNAME, password: process.env.TEST_PASSWORD || '' }
+  : undefined
 await fs.mkdir('test-results', { recursive: true })
 
 const browser = await chromium.launch({ executablePath, headless: true })
@@ -10,6 +14,7 @@ const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
   reducedMotion: 'reduce',
   locale: 'ru-RU',
+  httpCredentials,
 })
 const page = await context.newPage()
 const errors = []
@@ -91,7 +96,10 @@ try {
   const aiResponse = await analysisResponse
   check('AI endpoint responds successfully', aiResponse.status() === 201)
   const aiBody = await aiResponse.json()
-  check('Structured LLM + retrieval response', aiBody.mode === 'llm+rag' && aiBody.changes.length === 4)
+  const aiModeMatches = expectedAiMode === 'fallback'
+    ? (aiBody.mode === 'rules' || aiBody.mode.startsWith('fallback:'))
+    : aiBody.mode === expectedAiMode
+  check(`Structured AI response (${expectedAiMode})`, aiModeMatches && aiBody.changes.length === 4)
   await page.locator('.ai-loading').waitFor({ state: 'hidden' })
   await page.locator('.recommendation-hero').waitFor()
   check('Citations are displayed', await page.locator('.citations-panel a').count() === 2)

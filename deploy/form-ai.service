@@ -1,0 +1,23 @@
+[Unit]
+Description=Form AI training MVP
+After=network.target
+
+[Service]
+Type=simple
+User=formai
+Group=formai
+WorkingDirectory=/opt/form-ai
+Environment=NODE_ENV=production
+Environment=PORT=18700
+Environment=DATABASE_PATH=/opt/form-ai-data/form-ai.db
+ExecStart=/usr/bin/node /opt/form-ai/server/index.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/form-ai-data
+
+[Install]
+WantedBy=multi-user.target
