@@ -1,0 +1,24 @@
+{
+  "id": "example-draft-card",
+  "kind": "progression_rule",
+  "sport": "strength",
+  "exerciseIds": ["bench-press"],
+  "title": "Шаблон карточки — не добавлять в retrieval",
+  "summary": "Замените этот текст самостоятельной формулировкой вывода из источника. Не копируйте общие фитнес-советы без подтверждения и не передавайте медицинские диагнозы.",
+  "evidenceNote": "Укажите раздел, таблицу или страницу источника и объясните, какой именно вывод подтверждает карточку.",
+  "source": {
+    "title": "Progression Models in Resistance Training for Healthy Adults",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/19204579/",
+    "authors": "American College of Sports Medicine",
+    "year": 2009,
+    "doiOrPmid": "PMID 19204579"
+  },
+  "contributor": "Имя участника",
+  "createdAt": "2026-12-21",
+  "status": "draft",
+  "review": {
+    "sourceOpened": false,
+    "claimMatchesSource": false,
+    "reviewer": ""
+  }
+}

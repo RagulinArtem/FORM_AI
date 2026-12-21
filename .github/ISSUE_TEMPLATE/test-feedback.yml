@@ -1,0 +1,46 @@
+name: Test feedback
+description: Результат тестирования Form AI
+title: "[Test]: "
+labels: ["test-feedback"]
+body:
+  - type: input
+    id: scenario
+    attributes:
+      label: Сценарий
+      placeholder: Журнал тренировки / AI-тренер / мобильный UI
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемый результат
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Фактический результат
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Устройство, ОС и браузер
+      placeholder: iPhone 15, iOS 26, Safari
+    validations:
+      required: true
+  - type: input
+    id: ai_mode
+    attributes:
+      label: Режим AI, если применимо
+      placeholder: llm+rag / rule-based fallback / не запускал
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Скриншоты и ошибки
+      description: Не прикладывайте пароли, ключи и персональные данные.
+  - type: checkboxes
+    id: safety
+    options:
+      - label: В issue нет паролей, API-ключей и чувствительных персональных данных
+        required: true

@@ -7,6 +7,7 @@
     "dev": "npm run build && node server/dev.mjs",
     "build": "tsc -b && vite build --config vite.config.mjs --configLoader native",
     "lint": "eslint .",
+    "validate:knowledge": "node scripts/validate-knowledge.mjs",
     "preview": "vite preview --config vite.config.mjs --configLoader native",
     "start": "node server/index.js"
   },

@@ -1,0 +1,65 @@
+name: RAG contribution
+description: Предложить карточку знаний или научный источник
+title: "[RAG]: "
+labels: ["rag-contribution"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Тип материала
+      options:
+        - Техника упражнения
+        - Правило прогрессии
+        - Регрессия упражнения
+        - Научный источник
+    validations:
+      required: true
+  - type: dropdown
+    id: sport
+    attributes:
+      label: Вид спорта
+      options:
+        - Силовые тренировки
+        - Баскетбол
+        - Стрит-воркаут
+        - Общая карточка
+    validations:
+      required: true
+  - type: textarea
+    id: claim
+    attributes:
+      label: Формулировка карточки своими словами
+      description: Не копируйте непроверенные советы и не добавляйте медицинские диагнозы.
+    validations:
+      required: true
+  - type: input
+    id: source_title
+    attributes:
+      label: Название источника
+    validations:
+      required: true
+  - type: input
+    id: source_url
+    attributes:
+      label: HTTPS-ссылка на первоисточник
+      placeholder: https://pubmed.ncbi.nlm.nih.gov/...
+    validations:
+      required: true
+  - type: input
+    id: identifier
+    attributes:
+      label: DOI или PMID
+  - type: textarea
+    id: locator
+    attributes:
+      label: Раздел, таблица или страница
+      description: Где проверяющий найдёт подтверждение именно этой формулировки?
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    options:
+      - label: Я открыл первоисточник, а не только пересказ в другом материале
+        required: true
+      - label: Формулировка не выходит за пределы выводов источника
+        required: true
