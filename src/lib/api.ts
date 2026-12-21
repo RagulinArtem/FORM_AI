@@ -1,9 +1,17 @@
-import type { Bootstrap, ExerciseDetails, Plan, Profile, Recommendation, Source } from '@/types'
+import type { Bootstrap, ContributionInput, ExerciseDetails, FeedbackEntry, KnowledgeContribution, OperationalMetrics, Plan, Profile, Recommendation, Source } from '@/types'
+
+const PROFILE_KEY = 'form-ai-demo-profile'
+export const getActiveProfileId = () => window.localStorage.getItem(PROFILE_KEY) || 'artem'
+export const setActiveProfileId = (id: string) => window.localStorage.setItem(PROFILE_KEY, id)
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Profile-Id': getActiveProfileId(),
+      ...options?.headers,
+    },
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
@@ -13,7 +21,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  bootstrap: () => request<Bootstrap>('/api/bootstrap'),
+  bootstrap: (profileId = getActiveProfileId()) => request<Bootstrap>('/api/bootstrap', { headers: { 'X-Profile-Id': profileId } }),
   exercises: () => request<{ exercises: ExerciseDetails[]; sources: Source[] }>('/api/exercises'),
   saveWorkout: (plan: Plan, duration: number) => request<Bootstrap>('/api/workouts', {
     method: 'POST',
@@ -23,6 +31,22 @@ export const api = {
     method: 'PUT',
     body: JSON.stringify(profile),
   }),
+  resetDemo: () => request<Bootstrap>('/api/profile/reset', { method: 'POST', body: JSON.stringify({ confirm: true }) }),
   analyze: () => request<Recommendation>('/api/coach/analyze', { method: 'POST', body: '{}' }),
   apply: (id: number) => request<Bootstrap>(`/api/coach/apply/${id}`, { method: 'POST', body: '{}' }),
+  feedback: () => request<{ feedback: FeedbackEntry[] }>('/api/feedback'),
+  metrics: () => request<OperationalMetrics>('/api/metrics'),
+  submitFeedback: (payload: Pick<FeedbackEntry, 'scenario' | 'result' | 'rating' | 'comment' | 'device' | 'aiMode'>) => request<FeedbackEntry>('/api/feedback', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }),
+  contributions: () => request<{ contributions: KnowledgeContribution[] }>('/api/knowledge/contributions'),
+  submitContribution: (payload: ContributionInput) => request<KnowledgeContribution>('/api/knowledge/contributions', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }),
+  moderateContribution: (id: string, status: KnowledgeContribution['status'], reviewNote = '') => request<{ contributions: KnowledgeContribution[] }>(`/api/knowledge/contributions/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ status, reviewNote }),
+  }),
 }

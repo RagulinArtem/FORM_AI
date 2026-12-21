@@ -8,6 +8,9 @@
     "build": "tsc -b && vite build --config vite.config.mjs --configLoader native",
     "lint": "eslint .",
     "validate:knowledge": "node scripts/validate-knowledge.mjs",
+    "evaluate": "node scripts/evaluate.mjs",
+    "test:e2e": "node scripts/e2e.mjs",
+    "test:team": "node scripts/team-e2e.mjs",
     "preview": "vite preview --config vite.config.mjs --configLoader native",
     "start": "node server/index.js"
   },

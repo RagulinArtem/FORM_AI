@@ -102,7 +102,7 @@ try {
   check(`Structured AI response (${expectedAiMode})`, aiModeMatches && aiBody.changes.length === 4)
   await page.locator('.ai-loading').waitFor({ state: 'hidden' })
   await page.locator('.recommendation-hero').waitFor()
-  check('Citations are displayed', await page.locator('.citations-panel a').count() === 2)
+  check('Citations are displayed', await page.locator('.citations-panel a').count() === initialBootstrap.knowledge.sources)
   await page.screenshot({ path: 'test-results/coach.png', fullPage: true, animations: 'disabled' })
 
   const applyResponse = page.waitForResponse((response) => /\/api\/coach\/apply\/\d+$/.test(response.url()) && response.request().method() === 'POST')

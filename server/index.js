@@ -4,11 +4,19 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
+  addFeedback,
+  addKnowledgeContribution,
   applyRecommendation,
   exercises,
   getBootstrap,
   getPlan,
+  getProfiles,
   getRecentWorkouts,
+  getOperationalMetrics,
+  listFeedback,
+  listKnowledgeContributions,
+  moderateKnowledgeContribution,
+  resetDemoData,
   saveRecommendation,
   saveWorkout,
   sources,
@@ -25,23 +33,44 @@ app.use(express.json({ limit: '500kb' }))
 app.get('/api/health', (_request, response) => {
   response.json({ status: 'ok', ai: Boolean(process.env.AI_GATEWAY_URL || process.env.OPENROUTER_API_KEY), timestamp: new Date().toISOString() })
 })
-app.get('/api/bootstrap', (_request, response) => response.json(getBootstrap()))
+
+app.use('/api', (request, _response, next) => {
+  const requested = String(request.headers['x-profile-id'] || 'artem')
+  request.profileId = getProfiles().some((profile) => profile.id === requested) ? requested : 'artem'
+  next()
+})
+
+app.get('/api/bootstrap', (request, response) => response.json(getBootstrap(request.profileId)))
 app.get('/api/exercises', (_request, response) => response.json({ exercises, sources }))
 app.put('/api/profile', (request, response) => {
-  updateProfile(request.body)
-  response.json(getBootstrap())
+  updateProfile(request.profileId, request.body)
+  response.json(getBootstrap(request.profileId))
+})
+app.post('/api/profile/reset', (request, response) => {
+  if (request.body?.confirm !== true) return response.status(400).json({ error: 'Подтвердите восстановление демо-данных' })
+  resetDemoData(request.profileId)
+  return response.json(getBootstrap(request.profileId))
 })
 app.post('/api/workouts', (request, response) => {
-  saveWorkout(request.body)
-  response.status(201).json(getBootstrap())
+  saveWorkout(request.profileId, request.body)
+  response.status(201).json(getBootstrap(request.profileId))
 })
-app.post('/api/coach/analyze', async (_request, response) => {
-  const recommendation = await generateRecommendation(getPlan(), getRecentWorkouts())
-  response.status(201).json(saveRecommendation(recommendation))
+app.post('/api/coach/analyze', async (request, response) => {
+  const recommendation = await generateRecommendation(getPlan(request.profileId), getRecentWorkouts(request.profileId))
+  response.status(201).json(saveRecommendation(request.profileId, recommendation))
 })
 app.post('/api/coach/apply/:id', (request, response) => {
-  applyRecommendation(Number(request.params.id))
-  response.json(getBootstrap())
+  applyRecommendation(request.profileId, Number(request.params.id))
+  response.json(getBootstrap(request.profileId))
+})
+app.get('/api/feedback', (request, response) => response.json({ feedback: listFeedback(request.profileId) }))
+app.get('/api/metrics', (_request, response) => response.json(getOperationalMetrics()))
+app.post('/api/feedback', (request, response) => response.status(201).json(addFeedback(request.profileId, request.body)))
+app.get('/api/knowledge/contributions', (request, response) => response.json({ contributions: listKnowledgeContributions(request.profileId) }))
+app.post('/api/knowledge/contributions', (request, response) => response.status(201).json(addKnowledgeContribution(request.profileId, request.body)))
+app.put('/api/knowledge/contributions/:id', (request, response) => {
+  moderateKnowledgeContribution(request.profileId, request.params.id, request.body)
+  response.json({ contributions: listKnowledgeContributions(request.profileId) })
 })
 
 app.use('/api', (_request, response) => response.status(404).json({ error: 'API endpoint not found' }))
@@ -59,7 +88,7 @@ if (process.env.NODE_ENV === 'production') {
 
 app.use((error, _request, response, _next) => {
   console.error(error)
-  response.status(400).json({ error: error.message || 'Unexpected error' })
+  response.status(error.status || 400).json({ error: error.message || 'Unexpected error' })
 })
 
 app.listen(port, '0.0.0.0', () => {

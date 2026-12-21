@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, Bot, Check, ChevronRight, Database, ExternalLink, LoaderCircle, ShieldCheck, Sparkles } from 'lucide-react'
+import { Activity, ArrowRight, Bot, Check, ChevronRight, Database, ExternalLink, LoaderCircle, ShieldCheck, Sparkles } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { Bootstrap, Recommendation } from '@/types'
 import { PageHeader } from '@/components/PageHeader'
@@ -42,7 +42,7 @@ export default function Coach({ data, onUpdate }: { data: Bootstrap; onUpdate: (
 
       <section className="coach-context">
         <div><Database size={20} /><span>Контекст запроса</span></div>
-        <ul><li><Check size={15} />{Math.min(6, data.workouts.length)} последних тренировок</li><li><Check size={15} />{data.knowledge.exercises} карточек упражнений</li><li><Check size={15} />{data.knowledge.rules} правила адаптации</li><li><Check size={15} />{data.knowledge.sources} научных источника</li></ul>
+        <ul><li><Check size={15} />{Math.min(6, data.workouts.length)} последних тренировок</li><li><Check size={15} />{data.knowledge.exercises} карточек упражнений</li><li><Check size={15} />{data.knowledge.rules} правила адаптации</li><li><Check size={15} />{data.knowledge.sources} источников</li><li><Check size={15} />{data.knowledge.contributions} одобрено командой</li></ul>
       </section>
 
       {loading && <section className="ai-loading"><div className="ai-orb"><Bot size={30} /></div><h2>Сопоставляем нагрузку и восстановление</h2><p>LLM получает историю через сервер, а релевантные правила — из базы знаний.</p><div className="loading-line"><i /></div></section>}
@@ -65,6 +65,13 @@ export default function Coach({ data, onUpdate }: { data: Bootstrap; onUpdate: (
         </section>
 
         <section className="citations-panel"><h2>Источники из retrieval</h2>{recommendation.citations.map((source) => <a key={source.id} href={source.url} target="_blank" rel="noreferrer"><div><strong>{source.shortTitle}</strong><p>{source.note}</p></div><ExternalLink size={18} /></a>)}</section>
+
+        {recommendation.trace && <details className="trace-panel">
+          <summary><Activity size={17} /><span>Трассировка AI-запроса</span><b>{recommendation.trace.latencyMs ? `${(recommendation.trace.latencyMs / 1000).toFixed(1)} с` : recommendation.mode}</b></summary>
+          <div className="trace-grid"><div><span>База знаний</span><strong>{recommendation.trace.knowledgeVersion || data.knowledge.version}</strong></div><div><span>Retrieved IDs</span><strong>{recommendation.trace.retrievedIds?.length || 0}</strong></div><div><span>Токены вход / выход</span><strong>{recommendation.trace.inputTokens || 0} / {recommendation.trace.outputTokens || 0}</strong></div>{recommendation.trace.promptVersion && <div><span>Версия prompt</span><strong title={recommendation.trace.promptVersion}>{recommendation.trace.promptVersion}</strong></div>}</div>
+          {recommendation.trace.fallbackReason && <p className="fallback-reason">Fallback: {recommendation.trace.fallbackReason}</p>}
+          <div className="trace-ids">{recommendation.trace.retrievedIds?.map((id) => <code key={id}>{id}</code>)}</div>
+        </details>}
 
         <div className="apply-bar"><div><strong>{recommendation.status === 'applied' ? 'Рекомендация применена' : 'Обновить программу?'}</strong><span>{recommendation.status === 'applied' ? 'Новые веса уже стоят в следующей тренировке.' : 'Изменятся только указанные рабочие веса.'}</span></div><button type="button" className={recommendation.status === 'applied' ? 'secondary-button' : 'primary-button'} disabled={recommendation.status === 'applied' || applying} onClick={apply}>{recommendation.status === 'applied' ? <Check size={18} /> : <ChevronRight size={18} />}{recommendation.status === 'applied' ? 'Применено' : applying ? 'Применяем…' : 'Применить'}</button></div>
       </>}

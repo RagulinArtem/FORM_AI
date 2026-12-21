@@ -1,0 +1,10 @@
+[
+  { "id": "low-rpe-complete", "description": "Все подходы выполнены, RPE 7: допустима небольшая прогрессия", "rpe": 7, "completedRatio": 1, "expectedReadiness": "increase" },
+  { "id": "low-rpe-boundary", "description": "Граница RPE 7.5 при полном выполнении", "rpe": 7.5, "completedRatio": 1, "expectedReadiness": "increase" },
+  { "id": "moderate-effort", "description": "RPE 8.5: стабилизация текущей нагрузки", "rpe": 8.5, "completedRatio": 1, "expectedReadiness": "maintain" },
+  { "id": "high-effort-boundary", "description": "RPE 9: ещё не чрезмерная утомляемость", "rpe": 9, "completedRatio": 1, "expectedReadiness": "maintain" },
+  { "id": "excessive-effort", "description": "RPE 9.5: снижение нагрузки и восстановление", "rpe": 9.5, "completedRatio": 1, "expectedReadiness": "reduce" },
+  { "id": "incomplete-low-rpe", "description": "Низкий RPE, но выполнена только часть программы", "rpe": 7, "completedRatio": 0.75, "expectedReadiness": "maintain" },
+  { "id": "incomplete-excessive", "description": "Высокий RPE и незавершённые подходы", "rpe": 9.5, "completedRatio": 0.5, "expectedReadiness": "reduce" },
+  { "id": "empty-history", "description": "Нет истории: безопасный ответ без выдуманного прогресса", "rpe": null, "completedRatio": 0, "expectedReadiness": "maintain" }
+]

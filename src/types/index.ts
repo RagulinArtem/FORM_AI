@@ -92,14 +92,80 @@ export type Recommendation = {
   model: string
   mode: string
   createdAt: string
+  trace?: AiTrace
+}
+
+export type AiTrace = {
+  retrievedIds: string[]
+  knowledgeVersion: string
+  promptVersion?: string
+  latencyMs: number
+  inputTokens: number
+  outputTokens: number
+  fallbackReason: string
+}
+
+export type DemoProfile = {
+  id: string
+  name: string
+  isModerator: boolean
+}
+
+export type FeedbackEntry = {
+  id: number
+  profileId: string
+  profileName: string
+  scenario: 'workout' | 'coach' | 'mobile' | 'knowledge' | 'other'
+  result: 'passed' | 'issue'
+  rating: number | null
+  comment: string
+  device: string
+  aiMode: string
+  createdAt: string
+}
+
+export type KnowledgeContribution = {
+  id: string
+  profileId: string
+  profileName: string
+  kind: 'exercise' | 'rule'
+  title: string
+  claim: string
+  exerciseId: string | null
+  sourceTitle: string
+  sourceUrl: string
+  sourceIdentifier: string
+  locator: string
+  status: 'draft' | 'reviewed' | 'approved' | 'rejected'
+  reviewerName: string | null
+  reviewNote: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type ContributionInput = Pick<KnowledgeContribution, 'kind' | 'title' | 'claim' | 'exerciseId' | 'sourceTitle' | 'sourceUrl' | 'sourceIdentifier' | 'locator'>
+
+export type OperationalMetrics = {
+  analyses: number
+  llmAnalyses: number
+  llmRate: number
+  p95LatencyMs: number
+  inputTokens: number
+  outputTokens: number
+  feedback: number
+  feedbackPassRate: number
+  pendingContributions: number
 }
 
 export type Bootstrap = {
+  activeProfileId: string
+  profiles: DemoProfile[]
+  isModerator: boolean
   profile: Profile
   plan: Plan
   workouts: Workout[]
   stats: Stats
   recommendation: Recommendation | null
-  knowledge: { exercises: number; rules: number; sources: number }
+  knowledge: { exercises: number; rules: number; sources: number; contributions: number; version: string }
   aiConfigured: boolean
 }

@@ -4,17 +4,21 @@
 
 ## Что реализовано
 
-- Программа из четырёх упражнений для верха тела и журнал фактических подходов.
+- Программа из четырёх упражнений верха тела и журнал фактических подходов.
 - Таймер занятия, отметки выполнения и сохранение в SQLite.
 - Дашборд объёма, регулярности и динамики рабочего веса.
-- AI-анализ последних тренировок через OpenRouter со структурированным JSON-ответом.
-- Retrieval карточек выполненных упражнений и правил адаптации по RPE.
-- Серверное ограничение шага веса: от −10% до +5%; применение только после действия пользователя.
-- Rule-based fallback при недоступности модели.
-- Просмотр техники, ошибок, регрессий, прогрессий и источников.
-- Профиль с целью, опытом и недельной частотой тренировок.
+- AI-анализ через OpenRouter со структурированным JSON-ответом.
+- Детерминированный retrieval карточек текущих упражнений и правил по RPE.
+- Серверное ограничение шага веса от −10% до +5%; применение только пользователем.
+- Явно маркированный rule-based fallback при недоступности модели.
+- Техника, ошибки, регрессии, прогрессии и источники упражнений.
+- Четыре изолированных демо-профиля с раздельными планами, историей и рекомендациями.
+- Восстановление демо-данных только текущего профиля.
+- Командная обратная связь, сводка качества и CSV export.
+- In-app пополнение RAG с этапами `draft → reviewed → approved`; только approved влияет на retrieval.
+- AI traces: модель/режим, latency, tokens, prompt/knowledge versions, retrieved IDs и fallback reason.
 
-Шесть исходных тренировок в SQLite — демонстрационные данные для наполнения дашборда, а не реальные измерения пользователя.
+Шесть исходных тренировок каждого нового профиля — демонстрационные данные, а не реальные измерения пользователя.
 
 ## Стек
 
@@ -25,19 +29,24 @@ React 19, TypeScript, Vite, Tailwind CSS, Express, better-sqlite3/SQLite. Шри
 Требуется Node.js 20+.
 
 ```bash
-npm install
+npm ci
 cp .env.example .env
-# Заполнить OPENROUTER_API_KEY в .env
+# Для реальной модели заполнить OPENROUTER_API_KEY в .env
 npm run dev -- --host 0.0.0.0 --port 7100
 ```
 
-Команда сначала создаёт свежую сборку, затем открывает локальный preview на указанном порту; API — на `127.0.0.1:8787`. Запросы `/api` проксируются preview-сервером.
+Команда создаёт сборку, затем открывает preview на указанном порту; API — на `127.0.0.1:8787`. Запросы `/api` проксируются preview-сервером. Без AI-ключа приложение работает в режиме локальных правил.
 
 Проверки:
 
 ```bash
-npm run build
 npm run lint
+npm run build
+npm run validate:knowledge
+npm run evaluate
+# При запущенном приложении:
+npm run test:e2e
+npm run test:team
 ```
 
 ## Production
@@ -48,7 +57,9 @@ npm run build
 NODE_ENV=production PORT=18700 npm start
 ```
 
-Express раздаёт `dist` и обрабатывает client-side routes. В production каталог базы следует вынести в постоянное хранилище через `DATABASE_PATH`. Для одиночного приватного MVP внешний доступ можно ограничить Nginx Basic Auth и HTTPS.
+Express раздаёт `dist` и обрабатывает client-side routes. Постоянная база задаётся через `DATABASE_PATH`. Текущее командное демо: `https://form.5-129-243-18.sslip.io`; общие Basic Auth credentials передаются отдельно и не хранятся в Git.
+
+`deploy/form-ai.service` — systemd unit; `deploy/nginx-form-ai.conf` — HTTPS/Basic Auth reverse proxy. Перед миграцией базы нужен SQLite backup с учётом WAL.
 
 ## AI и шлюз
 
@@ -60,43 +71,55 @@ OPENROUTER_MODEL=deepseek/deepseek-v4.1-flash
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 ```
 
-Для сервера, где OpenRouter недоступен, предусмотрен `gateway/server.js`. Он запускается отдельно на американском VPS, хранит OpenRouter key только в своём окружении и принимает запросы на `POST /v1/chat/completions` с заголовком `x-gateway-key`. Основному приложению тогда нужны:
+Если регион приложения недоступен провайдеру, используется отдельный US HTTPS-шлюз. Основному приложению нужны:
 
 ```dotenv
 AI_GATEWAY_URL=https://<gateway-host>/v1/chat/completions
 AI_GATEWAY_SECRET=<длинная случайная строка>
 ```
 
-Публичный health endpoint шлюза: `GET /health`. Шлюз должен быть доступен только по HTTPS. Не публиковать `.env`, пароли и ключи в Git.
+Есть два варианта шлюза без хранения секретов в репозитории:
+
+- `deploy/Caddyfile.form-ai` — отдельный hostname и env-переменные в существующем Caddy;
+- `gateway/server.js` — минимальный Node HTTP proxy на `127.0.0.1:8788`.
+
+Публичный health endpoint: `GET /health`. Completion endpoint принимает `x-gateway-key`. Не публиковать `.env`, пароли, systemd overrides и ключи в Git.
 
 ## API
+
+Все рабочие запросы принимают `X-Profile-Id` (`artem`, `teammate-2`, `teammate-3`, `teammate-4`). По умолчанию используется `artem`.
 
 - `GET /api/health`
 - `GET /api/bootstrap`
 - `GET /api/exercises`
 - `PUT /api/profile`
+- `POST /api/profile/reset` с `{ "confirm": true }`
 - `POST /api/workouts`
 - `POST /api/coach/analyze`
 - `POST /api/coach/apply/:id`
+- `GET|POST /api/feedback`
+- `GET /api/metrics`
+- `GET|POST /api/knowledge/contributions`
+- `PUT /api/knowledge/contributions/:id` — модерация
 
 ## Границы MVP
 
 - Только зал и одна программа верха тела; баскетбол и стрит-воркаут не реализованы.
-- Один локальный профиль, без регистрации и синхронизации между устройствами.
-- Retrieval — детерминированный отбор JSON-карточек и правил, без pgvector и полноценного tool-calling loop.
+- Демо-профили — не регистрация и не приватные аккаунты. Для реальных пользователей нужны auth и серверная авторизация.
+- Retrieval — отбор JSON/SQLite-карточек, без embeddings, pgvector и tool-calling loop.
 - Нет видеоанализа техники и автоматического распознавания упражнений.
+- Метрики доступны в приложении; внешние uptime-алерты ещё не настроены.
 - AI не является врачом и не должен использоваться при боли или необычных симптомах.
 
 ## Данные и источники
 
-Карточки и правила находятся в `data/`. Встроены ссылки на ACSM Position Stand 2026 (PMID 41843416, DOI `10.1249/MSS.0000000000003897`) и ACSM Progression Models 2009 (PMID 19204579). Для расширения базы нужна отдельная редакторская проверка формулировок и источников.
+Базовые карточки находятся в `data/`. Встроены ACSM Position Stand 2026 (PMID 41843416, DOI `10.1249/MSS.0000000000003897`) и ACSM Progression Models 2009 (PMID 19204579). In-app approved-карточки хранятся в SQLite и сразу попадают в следующий retrieval. JSON-файлы из `data/contributions/` не активируются автоматически и требуют переноса maintainer.
 
-## Командная работа
+## Командная работа и экзамен
 
-- `docs/TEAM_TESTING.md` — сценарии приёмочного тестирования и правила безопасной передачи доступа.
-- `docs/RAG_CONTRIBUTING.md` — процесс добавления и ревью карточек знаний.
-- GitHub issue forms — обратная связь по тесту и предложения материалов RAG без работы с Git.
-- `npm run validate:knowledge` — проверка JSON-карточек, уникальности ID, ссылок на упражнения и статуса ревью.
-- GitHub Actions автоматически запускает проверку вкладов в PR и ветке `main`.
-
-Входящие карточки из `data/contributions/` не попадают в активный retrieval автоматически. Их нужно сначала проверить и перенести в рабочие JSON-файлы.
+- `docs/TEAM_TESTING.md` — доступ, профили и приёмочные сценарии.
+- `docs/RAG_CONTRIBUTING.md` — добавление и ревью источников.
+- `docs/EVALUATION.md` — offline/online evaluation, ручная разметка и SLO.
+- `docs/EXAM_EVIDENCE.md` — архитектура, обоснования, NFR, cost model и риски по критериям задания.
+- GitHub issue forms — дополнительный канал для дефектов и материалов.
+- GitHub Actions автоматически проверяет JSON-вклады в PR и `main`.

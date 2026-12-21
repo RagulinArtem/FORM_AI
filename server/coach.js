@@ -1,6 +1,7 @@
-import { exercises, rules, sources } from './db.js'
+import { exercises, getApprovedTeamKnowledge, getKnowledgeVersion, rules, sources } from './db.js'
 
 const modelName = () => process.env.OPENROUTER_MODEL || 'deepseek/deepseek-v4.1-flash'
+const PROMPT_VERSION = 'coach-v1.2-json-schema-rag'
 const roundHalf = (value) => Math.round(value * 2) / 2
 
 function latestWeights(workouts) {
@@ -13,7 +14,7 @@ function latestWeights(workouts) {
   return weights
 }
 
-function buildFallback(plan, workouts, reason = '') {
+function buildFallback(plan, workouts, reason, availableSources, trace) {
   const latest = workouts.at(-1)
   const allSets = latest?.exercises.flatMap((exercise) => exercise.sets.filter((set) => set.completed)) || []
   const averageRpe = allSets.length ? allSets.reduce((sum, set) => sum + set.rpe, 0) / allSets.length : 8
@@ -45,10 +46,11 @@ function buildFallback(plan, workouts, reason = '') {
         : 'Текущая нагрузка уместна. Закрепи выполнение программы перед следующим изменением.',
     readiness,
     changes,
-    citations: sources,
+    citations: availableSources,
     safetyNote: 'Рекомендация для здорового взрослого пользователя. При боли, головокружении или необычных симптомах прекрати нагрузку и обратись к специалисту.',
     model: 'rule-based-fallback',
     mode: reason ? `fallback: ${reason}` : 'rules',
+    trace: { ...trace, latencyMs: Date.now() - trace.startedAt, fallbackReason: reason || 'AI не настроен или нет сохранённых тренировок', startedAt: undefined },
   }
 }
 
@@ -77,23 +79,37 @@ async function requestModel(payload) {
 }
 
 export async function generateRecommendation(plan, workouts) {
-  const fallback = buildFallback(plan, workouts)
-  if (!workouts.length) return fallback
+  const startedAt = Date.now()
   const latest = workouts.at(-1)
-  const relevantExercises = latest.exercises.map((logged) => exercises.find((item) => item.id === logged.exerciseId)).filter(Boolean)
-  const averageRpe = latest.exercises.flatMap((item) => item.sets.filter((set) => set.completed)).reduce((sum, set, _, array) => sum + set.rpe / Math.max(1, array.length), 0)
-  const relevantRules = rules.filter((rule) => {
+  const exerciseIds = (latest?.exercises || plan.exercises).map((item) => item.exerciseId)
+  const teamKnowledge = getApprovedTeamKnowledge(exerciseIds)
+  const availableSources = [...sources, ...teamKnowledge.map((item) => item.source)]
+  const { version: knowledgeVersion } = getKnowledgeVersion()
+  const baseRules = rules.filter((rule) => {
+    const completedSets = latest?.exercises.flatMap((item) => item.sets.filter((set) => set.completed)) || []
+    const averageRpe = completedSets.length ? completedSets.reduce((sum, set) => sum + set.rpe, 0) / completedSets.length : 8
     if (averageRpe <= 7.5) return rule.id !== 'rule-excessive-effort'
     if (averageRpe > 9) return rule.id !== 'rule-complete-reserve'
     return rule.id !== 'rule-complete-reserve'
   })
+  const relevantExercises = exerciseIds.map((id) => exercises.find((item) => item.id === id)).filter(Boolean)
+  const retrievedIds = [
+    ...relevantExercises.map((item) => `exercise:${item.id}`),
+    ...baseRules.map((item) => `rule:${item.id}`),
+    ...teamKnowledge.map((item) => item.id),
+  ]
+  const traceBase = { startedAt, retrievedIds, knowledgeVersion, promptVersion: PROMPT_VERSION, inputTokens: 0, outputTokens: 0 }
+  const fallback = (reason = '') => buildFallback(plan, workouts, reason, availableSources, traceBase)
+  if (!workouts.length) return fallback()
+
   const context = {
-    profile: 'Взрослый пользователь, цель — сила и мышечная масса. История ограничена последними тренировками.',
+    profile: 'Взрослый пользователь, цель — сила и мышечная масса. История ограничена последними тренировками. Имя и демо-идентификатор в запрос не передаются.',
     plan: plan.exercises.map(({ exerciseId, name, targetSets, targetReps, targetWeight }) => ({ exerciseId, name, targetSets, targetReps, targetWeight })),
     recentWorkouts: workouts,
     retrievedKnowledge: relevantExercises,
-    retrievedRules: relevantRules,
-    allowedSources: sources,
+    retrievedRules: baseRules,
+    retrievedTeamKnowledge: teamKnowledge,
+    allowedSources: availableSources,
   }
   const schema = {
     type: 'object',
@@ -156,16 +172,25 @@ export async function generateRecommendation(plan, workouts) {
       }
     })
     return {
-      summary: String(parsed.summary || fallback.summary).slice(0, 1000),
-      readiness: ['increase', 'maintain', 'reduce'].includes(parsed.readiness) ? parsed.readiness : fallback.readiness,
+      summary: String(parsed.summary || fallback().summary).slice(0, 1000),
+      readiness: ['increase', 'maintain', 'reduce'].includes(parsed.readiness) ? parsed.readiness : fallback().readiness,
       changes,
-      citations: sources,
-      safetyNote: String(parsed.safetyNote || fallback.safetyNote).slice(0, 700),
+      citations: availableSources,
+      safetyNote: String(parsed.safetyNote || fallback().safetyNote).slice(0, 700),
       model: response.model || modelName(),
       mode: 'llm+rag',
+      trace: {
+        retrievedIds,
+        knowledgeVersion,
+        promptVersion: PROMPT_VERSION,
+        latencyMs: Date.now() - startedAt,
+        inputTokens: response.usage?.prompt_tokens || 0,
+        outputTokens: response.usage?.completion_tokens || 0,
+        fallbackReason: '',
+      },
     }
   } catch (error) {
     console.error('AI request failed:', error.message)
-    return buildFallback(plan, workouts, error.message.slice(0, 120))
+    return fallback(error.message.slice(0, 120))
   }
 }

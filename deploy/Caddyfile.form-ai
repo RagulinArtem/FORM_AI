@@ -1,0 +1,25 @@
+# Form AI uses a separate hostname and credentials. The existing ITERA site is unchanged.
+form-ai.82-38-69-22.sslip.io {
+	encode gzip
+
+	@health path /health
+	respond @health "ok" 200
+
+	@completion path /v1/chat/completions
+	handle @completion {
+		@auth header X-Gateway-Key {$FORM_AI_GATEWAY_SECRET}
+		handle @auth {
+			rewrite * /api/v1/chat/completions
+			reverse_proxy https://openrouter.ai {
+				header_up Host openrouter.ai
+				header_up Authorization "Bearer {$FORM_AI_OPENROUTER_API_KEY}"
+				header_up HTTP-Referer "https://form.5-129-243-18.sslip.io"
+				header_up X-Title "Form AI"
+				header_up -X-Forwarded-Host
+			}
+		}
+		respond "Unauthorized" 401
+	}
+
+	respond "Not found" 404
+}
