@@ -102,6 +102,7 @@ export type AiTrace = {
   latencyMs: number
   inputTokens: number
   outputTokens: number
+  modelAttempts?: number
   fallbackReason: string
 }
 

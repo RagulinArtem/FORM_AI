@@ -1,7 +1,7 @@
 import { exercises, getApprovedTeamKnowledge, getKnowledgeVersion, rules, sources } from './db.js'
 
 const modelName = () => process.env.OPENROUTER_MODEL || 'deepseek/deepseek-v4.1-flash'
-const PROMPT_VERSION = 'coach-v1.2-json-schema-rag'
+const PROMPT_VERSION = 'coach-v1.3-json-retry'
 const roundHalf = (value) => Math.round(value * 2) / 2
 
 function latestWeights(workouts) {
@@ -136,10 +136,11 @@ export async function generateRecommendation(plan, workouts) {
     },
   }
   try {
-    const response = await requestModel({
+    const requestPayload = {
       model: modelName(),
       temperature: 0.2,
-      max_tokens: 3000,
+      max_tokens: 5000,
+      reasoning: { exclude: true },
       response_format: { type: 'json_schema', json_schema: { name: 'training_recommendation', strict: true, schema } },
       provider: { require_parameters: true },
       messages: [
@@ -149,8 +150,30 @@ export async function generateRecommendation(plan, workouts) {
         },
         { role: 'user', content: `Проанализируй фактические тренировки и предложи следующую нагрузку. Данные и источники: ${JSON.stringify(context)}` },
       ],
-    })
-    const parsed = JSON.parse(response.choices?.[0]?.message?.content || '{}')
+    }
+    let response
+    let parsed
+    let modelAttempts = 0
+    const totalUsage = { prompt: 0, completion: 0 }
+    // Retry only malformed/truncated structured output once. Transport and
+    // upstream errors still go straight to the deterministic fallback.
+    while (modelAttempts < 2 && !parsed) {
+      modelAttempts += 1
+      response = await requestModel(requestPayload)
+      totalUsage.prompt += response.usage?.prompt_tokens || 0
+      totalUsage.completion += response.usage?.completion_tokens || 0
+      const content = response.choices?.[0]?.message?.content || ''
+      try { parsed = JSON.parse(content) }
+      catch (error) {
+        console.error('Structured output parse failed:', JSON.stringify({
+          attempt: modelAttempts,
+          finishReason: response.choices?.[0]?.finish_reason,
+          contentLength: content.length,
+          usage: response.usage,
+        }))
+        if (modelAttempts === 2) throw error
+      }
+    }
     const weights = latestWeights(workouts)
     const changes = plan.exercises.map((exercise) => {
       const candidate = parsed.changes?.find((change) => change.exerciseId === exercise.exerciseId)
@@ -184,8 +207,9 @@ export async function generateRecommendation(plan, workouts) {
         knowledgeVersion,
         promptVersion: PROMPT_VERSION,
         latencyMs: Date.now() - startedAt,
-        inputTokens: response.usage?.prompt_tokens || 0,
-        outputTokens: response.usage?.completion_tokens || 0,
+        inputTokens: totalUsage.prompt,
+        outputTokens: totalUsage.completion,
+        modelAttempts,
         fallbackReason: '',
       },
     }
