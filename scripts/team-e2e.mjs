@@ -114,6 +114,11 @@ try {
   const download = await downloadPromise
   check('Moderator exports feedback CSV', download.suggestedFilename().endsWith('.csv'))
 
+  const metricsDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Экспорт метрик' }).click()
+  const metricsDownload = await metricsDownloadPromise
+  check('Moderator exports metrics snapshot', metricsDownload.suggestedFilename().startsWith('form-ai-metrics-') && metricsDownload.suggestedFilename().endsWith('.csv'))
+
   const rejected = await page.request.put(`${baseURL}/api/knowledge/contributions/${contribution.id}`, { headers: { 'X-Profile-Id': 'artem' }, data: { status: 'rejected', reviewNote: 'E2E cleanup: проверка завершена' } })
   check('E2E contribution withdrawn after test', rejected.ok())
   check('Knowledge count restored', (await bootstrap('artem')).knowledge.contributions === artemBefore.knowledge.contributions)

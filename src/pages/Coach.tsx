@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Activity, ArrowRight, Bot, Check, ChevronRight, Database, ExternalLink, LoaderCircle, ShieldCheck, Sparkles } from 'lucide-react'
+import { Activity, ArrowRight, Bot, Check, ChevronRight, Copy, Database, ExternalLink, LoaderCircle, Minus, ShieldCheck, Sparkles, TrendingDown, TrendingUp } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { Bootstrap, Recommendation } from '@/types'
 import { PageHeader } from '@/components/PageHeader'
@@ -9,12 +9,45 @@ const readinessLabels = {
   maintain: 'Сохранить нагрузку',
   reduce: 'Снизить нагрузку',
 }
+const readinessIcons = { increase: TrendingUp, maintain: Minus, reduce: TrendingDown }
 
 export default function Coach({ data, onUpdate }: { data: Bootstrap; onUpdate: (data: Bootstrap) => void }) {
   const [recommendation, setRecommendation] = useState<Recommendation | null>(data.recommendation)
   const [loading, setLoading] = useState(false)
   const [applying, setApplying] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
+  const ActiveReadinessIcon = recommendation ? readinessIcons[recommendation.readiness] : Minus
+
+  function copyEvidence() {
+    if (!recommendation?.trace) return
+    const trace = recommendation.trace
+    const summary = [
+      `Form AI · ${new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeStyle: 'short' }).format(new Date())}`,
+      `Режим: ${recommendation.mode}`,
+      `Модель: ${recommendation.model}`,
+      `Latency: ${trace.latencyMs ? `${(trace.latencyMs / 1000).toFixed(1)} с` : '—'}`,
+      `Tokens: вход ${trace.inputTokens} / выход ${trace.outputTokens}`,
+      `Prompt: ${trace.promptVersion || '—'}`,
+      `База знаний: ${trace.knowledgeVersion}`,
+      `Retrieved IDs: ${trace.retrievedIds.join(', ') || '—'}`,
+    ].join('\n')
+    const fallback = () => {
+      const area = document.createElement('textarea')
+      area.value = summary
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      document.execCommand('copy')
+      area.remove()
+    }
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(summary).catch(fallback)
+    } else fallback()
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 2200)
+  }
 
   async function analyze() {
     setLoading(true)
@@ -51,7 +84,7 @@ export default function Coach({ data, onUpdate }: { data: Bootstrap; onUpdate: (
 
       {!loading && recommendation && <>
         <section className="recommendation-hero">
-          <div className="recommendation-top"><span className={`readiness ${recommendation.readiness}`}>{readinessLabels[recommendation.readiness]}</span><span className="model-name">{recommendation.mode === 'llm+rag' ? recommendation.model : 'Безопасный rule-based fallback'}</span></div>
+          <div className="recommendation-top"><span className={`readiness ${recommendation.readiness}`}><ActiveReadinessIcon size={14} />{readinessLabels[recommendation.readiness]}</span><span className="model-name">{recommendation.mode === 'llm+rag' ? recommendation.model : 'Безопасный rule-based fallback'}</span></div>
           <h2>{recommendation.summary}</h2>
           <div className="safety-note"><ShieldCheck size={20} /><p>{recommendation.safetyNote}</p></div>
         </section>
@@ -68,9 +101,10 @@ export default function Coach({ data, onUpdate }: { data: Bootstrap; onUpdate: (
 
         {recommendation.trace && <details className="trace-panel">
           <summary><Activity size={17} /><span>Трассировка AI-запроса</span><b>{recommendation.trace.latencyMs ? `${(recommendation.trace.latencyMs / 1000).toFixed(1)} с` : recommendation.mode}</b></summary>
-          <div className="trace-grid"><div><span>База знаний</span><strong>{recommendation.trace.knowledgeVersion || data.knowledge.version}</strong></div><div><span>Retrieved IDs</span><strong>{recommendation.trace.retrievedIds?.length || 0}</strong></div><div><span>Токены вход / выход</span><strong>{recommendation.trace.inputTokens || 0} / {recommendation.trace.outputTokens || 0}</strong></div>{recommendation.trace.promptVersion && <div><span>Версия prompt</span><strong title={recommendation.trace.promptVersion}>{recommendation.trace.promptVersion}</strong></div>}</div>
+          <div className="trace-grid"><div><span>Модель</span><strong title={recommendation.model}>{recommendation.model}</strong></div><div><span>База знаний</span><strong>{recommendation.trace.knowledgeVersion || data.knowledge.version}</strong></div><div><span>Retrieved IDs</span><strong>{recommendation.trace.retrievedIds?.length || 0}</strong></div><div><span>Токены вход / выход</span><strong>{recommendation.trace.inputTokens || 0} / {recommendation.trace.outputTokens || 0}</strong></div>{recommendation.trace.promptVersion && <div><span>Версия prompt</span><strong title={recommendation.trace.promptVersion}>{recommendation.trace.promptVersion}</strong></div>}</div>
           {recommendation.trace.fallbackReason && <p className="fallback-reason">Fallback: {recommendation.trace.fallbackReason}</p>}
           <div className="trace-ids">{recommendation.trace.retrievedIds?.map((id) => <code key={id}>{id}</code>)}</div>
+          <div className="trace-actions"><button type="button" className="secondary-button" onClick={copyEvidence}><Copy size={15} />{copied ? 'Скопировано' : 'Скопировать сводку'}</button></div>
         </details>}
 
         <div className="apply-bar"><div><strong>{recommendation.status === 'applied' ? 'Рекомендация применена' : 'Обновить программу?'}</strong><span>{recommendation.status === 'applied' ? 'Новые веса уже стоят в следующей тренировке.' : 'Изменятся только указанные рабочие веса.'}</span></div><button type="button" className={recommendation.status === 'applied' ? 'secondary-button' : 'primary-button'} disabled={recommendation.status === 'applied' || applying} onClick={apply}>{recommendation.status === 'applied' ? <Check size={18} /> : <ChevronRight size={18} />}{recommendation.status === 'applied' ? 'Применено' : applying ? 'Применяем…' : 'Применить'}</button></div>

@@ -23,12 +23,14 @@ export function Layout({ profile, profiles, activeProfileId, aiConfigured, onSwi
 }) {
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main">К содержимому</a>
       <aside className="sidebar">
         <Logo />
+        <span className="demo-tag">Командное демо</span>
         <nav className="side-nav" aria-label="Основная навигация">
           {navigation.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-              <Icon size={20} strokeWidth={1.8} /><span>{label}</span>
+              {({ isActive }) => <><Icon size={20} strokeWidth={1.8} /><span>{label}</span>{isActive && <i className="nav-marker" aria-hidden="true" />}</>}
             </NavLink>
           ))}
         </nav>
@@ -37,12 +39,12 @@ export function Layout({ profile, profiles, activeProfileId, aiConfigured, onSwi
           <div className="profile-chip"><span>{profile.name.slice(0, 1).toUpperCase()}</span><div><select aria-label="Выбрать демо-профиль" value={activeProfileId} onChange={(event) => onSwitch(event.target.value)}>{profiles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><small>{activeProfileId === 'artem' ? 'Модератор демо' : 'Тестировщик'}</small></div></div>
         </div>
       </aside>
-      <header className="mobile-header"><Logo /><NavLink to="/profile" className="mobile-avatar" aria-label="Открыть профиль">{profile.name.slice(0, 1).toUpperCase()}</NavLink></header>
-      <main className="main-content"><Outlet /></main>
+      <header className="mobile-header"><Logo /><span className="mobile-demo-tag">Демо</span><NavLink to="/profile" className="mobile-avatar" aria-label="Открыть профиль">{profile.name.slice(0, 1).toUpperCase()}</NavLink></header>
+      <main className="main-content" id="main"><Outlet /></main>
       <nav className="bottom-nav" aria-label="Мобильная навигация">
         {navigation.map(({ to, short, icon: Icon }) => (
           <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => isActive ? 'active' : ''}>
-            <Icon size={21} /><span>{short}</span>
+            {({ isActive }) => <><Icon size={21} /><span>{short}</span>{isActive && <i className="mobile-nav-dot" aria-hidden="true" />}</>}
           </NavLink>
         ))}
       </nav>

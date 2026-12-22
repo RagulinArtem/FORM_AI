@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BookPlus, Check, CheckCircle2, Download, ExternalLink, FlaskConical, MessageSquareText, ShieldCheck, XCircle } from 'lucide-react'
+import { BookPlus, Check, CheckCircle2, Download, ExternalLink, FileDown, FlaskConical, MessageSquareText, ShieldCheck, XCircle } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { Bootstrap, ContributionInput, ExerciseDetails, FeedbackEntry, KnowledgeContribution, OperationalMetrics } from '@/types'
 import { PageHeader } from '@/components/PageHeader'
@@ -64,6 +64,23 @@ export default function Team({ data, library, onUpdate }: { data: Bootstrap; lib
     URL.revokeObjectURL(url)
   }
 
+  function exportMetrics() {
+    if (!metrics) return
+    const snapshotDate = new Date()
+    const rows = [
+      ['Дата снимка', 'AI-анализов', 'LLM-анализов', 'LLM success, %', 'Latency p95, мс', 'Input tokens', 'Output tokens', 'Отзывов команды', 'Сценарии пройдены, %', 'RAG ожидает модерации'],
+      [snapshotDate.toISOString(), metrics.analyses, metrics.llmAnalyses, metrics.llmRate, metrics.p95LatencyMs, metrics.inputTokens, metrics.outputTokens, metrics.feedback, metrics.feedbackPassRate, metrics.pendingContributions],
+    ]
+    const escape = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`
+    const csv = `\uFEFF${rows.map((row) => row.map(escape).join(';')).join('\n')}`
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `form-ai-metrics-${snapshotDate.toISOString().slice(0, 10)}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
   async function submitKnowledge(event: React.FormEvent) {
     event.preventDefault()
     setBusy('knowledge')
@@ -99,13 +116,20 @@ export default function Team({ data, library, onUpdate }: { data: Bootstrap; lib
         <button type="button" role="tab" aria-selected={tab === 'knowledge'} className={tab === 'knowledge' ? 'active' : ''} onClick={() => setTab('knowledge')}><BookPlus size={18} />Материалы для RAG</button>
       </div>
 
-      {metrics && <section className="quality-metrics" aria-label="Операционные метрики MVP">
-        <div><span>AI-анализов</span><strong>{metrics.analyses}</strong><small>{metrics.llmAnalyses} через LLM</small></div>
-        <div><span>LLM success</span><strong>{metrics.analyses ? `${metrics.llmRate}%` : '—'}</strong><small>остальное — fallback</small></div>
-        <div><span>Latency p95</span><strong>{metrics.p95LatencyMs ? `${(metrics.p95LatencyMs / 1000).toFixed(1)} с` : '—'}</strong><small>по сохранённым traces</small></div>
-        <div><span>Токены</span><strong>{(metrics.inputTokens + metrics.outputTokens).toLocaleString('ru-RU')}</strong><small>вход {metrics.inputTokens.toLocaleString('ru-RU')} · выход {metrics.outputTokens.toLocaleString('ru-RU')}</small></div>
-        <div><span>Сценарии пройдены</span><strong>{metrics.feedback ? `${metrics.feedbackPassRate}%` : '—'}</strong><small>{metrics.feedback} ответов команды</small></div>
-      </section>}
+      {metrics && <>
+        <div className="section-heading metrics-heading">
+          <div><h2>Живые метрики MVP</h2><p>Фиксируются автоматически в SQLite при каждом AI-запросе и отзыве</p></div>
+          {data.isModerator && <button type="button" className="secondary-button export-button" onClick={exportMetrics}><FileDown size={16} />Экспорт метрик</button>}
+        </div>
+        <section className="quality-metrics" aria-label="Операционные метрики MVP">
+          <div><span>AI-анализов</span><strong>{metrics.analyses}</strong><small>{metrics.llmAnalyses} через LLM</small></div>
+          <div><span>LLM success</span><strong>{metrics.analyses ? `${metrics.llmRate}%` : '—'}</strong><small>остальное — fallback</small></div>
+          <div><span>Latency p95</span><strong>{metrics.p95LatencyMs ? `${(metrics.p95LatencyMs / 1000).toFixed(1)} с` : '—'}</strong><small>по сохранённым traces</small></div>
+          <div><span>Токены</span><strong>{(metrics.inputTokens + metrics.outputTokens).toLocaleString('ru-RU')}</strong><small>вход {metrics.inputTokens.toLocaleString('ru-RU')} · выход {metrics.outputTokens.toLocaleString('ru-RU')}</small></div>
+          <div><span>Сценарии пройдены</span><strong>{metrics.feedback ? `${metrics.feedbackPassRate}%` : '—'}</strong><small>{metrics.feedback} ответов команды</small></div>
+          <div><span>RAG очередь</span><strong>{metrics.pendingContributions}</strong><small>материалов ждут модерации</small></div>
+        </section>
+      </>}
 
       {error && <div className="error-banner" role="alert">{error}</div>}
 
@@ -162,7 +186,7 @@ export default function Team({ data, library, onUpdate }: { data: Bootstrap; lib
           </article>)}</div>
         </section>
       </div>}
-      {notice && <div className="toast" role="status">{notice}</div>}
+      {notice && <div className="toast" role="status" aria-live="polite">{notice}</div>}
     </div>
   )
 }

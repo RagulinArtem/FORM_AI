@@ -113,6 +113,7 @@ export default function Today({ data, library, sources, onUpdate }: {
       <div className="exercise-list">
         {plan.exercises.map((exercise, exerciseIndex) => {
           const done = exercise.sets.filter((set) => set.completed).length
+          const nextSetId = exercise.sets.find((set) => !set.completed)?.id
           return (
             <article className="exercise-card" key={exercise.exerciseId}>
               <header className="exercise-header">
@@ -121,10 +122,11 @@ export default function Today({ data, library, sources, onUpdate }: {
                 <span className={done === exercise.sets.length ? 'exercise-count done' : 'exercise-count'}>{done}/{exercise.sets.length}</span>
                 <button type="button" className="icon-button" aria-label={`Техника: ${exercise.name}`} onClick={() => setSelectedExercise(library.find((item) => item.id === exercise.exerciseId) || null)}><Info size={19} /></button>
               </header>
+              <div className="exercise-progress" aria-hidden="true"><i style={{ width: `${(done / exercise.sets.length) * 100}%` }} /></div>
               <div className="set-labels" aria-hidden="true"><span>Подход</span><span>Вес, кг</span><span>Повторы</span><span>RPE</span><span>Готово</span></div>
               <div className="sets-list">
                 {exercise.sets.map((set, setIndex) => (
-                  <div className={set.completed ? 'set-row completed' : 'set-row'} key={set.id}>
+                  <div className={set.completed ? 'set-row completed' : set.id === nextSetId ? 'set-row next' : 'set-row'} key={set.id}>
                     <span className="set-number">{setIndex + 1}</span>
                     <input aria-label={`${exercise.name}, подход ${setIndex + 1}: вес`} type="number" min="0" max="500" step="0.5" value={set.weight} onChange={(event) => updateSet(exercise.exerciseId, set.id, 'weight', Number(event.target.value))} />
                     <input aria-label={`${exercise.name}, подход ${setIndex + 1}: повторения`} type="number" min="0" max="100" value={set.reps} onChange={(event) => updateSet(exercise.exerciseId, set.id, 'reps', Number(event.target.value))} />
@@ -155,7 +157,7 @@ export default function Today({ data, library, sources, onUpdate }: {
         <div className="technique-grid"><div><h3>Регрессия</h3><p>{selectedExercise.regression}</p></div><div><h3>Прогрессия</h3><p>{selectedExercise.progression}</p></div></div>
         {source && <a className="source-link" href={source.url} target="_blank" rel="noreferrer">Источник: {source.shortTitle}<ChevronRight size={16} /></a>}
       </Modal>}
-      {notice && <div className="toast" role="status">{notice}</div>}
+      {notice && <div className="toast" role="status" aria-live="polite">{notice}</div>}
     </div>
   )
 }

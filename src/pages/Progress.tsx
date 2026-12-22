@@ -43,7 +43,7 @@ export default function Progress({ data }: { data: Bootstrap }) {
         <article className="progress-detail">
           <div className="section-heading"><div><h2>Жим штанги лёжа</h2><p>Максимальный рабочий вес в тренировке</p></div><span className={progress >= 0 ? 'progress-badge positive' : 'progress-badge negative'}>{progress >= 0 ? '+' : ''}{progress}%</span></div>
           <div className="weight-trend">
-            {bench.map((item, index) => <div key={item.date} className={index === bench.length - 1 ? 'trend-point current' : 'trend-point'}><span>{item.weight} кг</span><i style={{ height: `${Math.max(18, (item.weight / Math.max(...bench.map((point) => point.weight))) * 100)}%` }} /><small>{new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'numeric' }).format(new Date(item.date))}</small></div>)}
+            {bench.length ? bench.map((item, index) => <div key={item.date} className={index === bench.length - 1 ? 'trend-point current' : 'trend-point'}><span>{item.weight} кг</span><i style={{ height: `${Math.max(18, (item.weight / Math.max(...bench.map((point) => point.weight))) * 100)}%` }} /><small>{new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'numeric' }).format(new Date(item.date))}</small></div>) : <p className="empty-chart">Недостаточно выполненных подходов для динамики веса. Сохраните первую тренировку.</p>}
           </div>
         </article>
         <article className="insight-panel">

@@ -17,6 +17,7 @@
 - Командная обратная связь, сводка качества и CSV export.
 - In-app пополнение RAG с этапами `draft → reviewed → approved`; только approved влияет на retrieval.
 - AI traces: модель/режим, latency, tokens, prompt/knowledge versions, retrieved IDs и fallback reason.
+- Экспорт CSV snapshot операционных метрик и копирование сводки AI-запроса для материалов защиты.
 
 Шесть исходных тренировок каждого нового профиля — демонстрационные данные, а не реальные измерения пользователя.
 
