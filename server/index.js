@@ -16,6 +16,7 @@ import {
   listFeedback,
   listKnowledgeContributions,
   moderateKnowledgeContribution,
+  replacePlan,
   resetDemoData,
   saveRecommendation,
   saveWorkout,
@@ -23,6 +24,8 @@ import {
   updateProfile,
 } from './db.js'
 import { generateRecommendation } from './coach.js'
+import { buildPersonalPlan } from './planBuilder.js'
+import { answerTechniqueQuestion } from './technique.js'
 
 const app = express()
 const port = Number(process.env.PORT || 8787)
@@ -56,8 +59,21 @@ app.post('/api/workouts', (request, response) => {
   response.status(201).json(getBootstrap(request.profileId))
 })
 app.post('/api/coach/analyze', async (request, response) => {
-  const recommendation = await generateRecommendation(getPlan(request.profileId), getRecentWorkouts(request.profileId))
+  const bootstrap = getBootstrap(request.profileId)
+  const recommendation = await generateRecommendation(getPlan(request.profileId), getRecentWorkouts(request.profileId), bootstrap.profile)
   response.status(201).json(saveRecommendation(request.profileId, recommendation))
+})
+app.post('/api/plan/generate', (request, response) => {
+  const bootstrap = getBootstrap(request.profileId)
+  const generated = buildPersonalPlan(bootstrap.profile, bootstrap.plan)
+  replacePlan(request.profileId, generated)
+  response.json({ ...getBootstrap(request.profileId), planRationale: generated.rationale })
+})
+app.post('/api/technique/ask', async (request, response) => {
+  const question = String(request.body?.question || '').trim()
+  if (question.length < 3) return response.status(400).json({ error: 'Сформулируйте вопрос о технике' })
+  const answer = await answerTechniqueQuestion(question)
+  response.json(answer)
 })
 app.post('/api/coach/apply/:id', (request, response) => {
   applyRecommendation(request.profileId, Number(request.params.id))

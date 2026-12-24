@@ -1,4 +1,4 @@
-import type { Bootstrap, ContributionInput, ExerciseDetails, FeedbackEntry, KnowledgeContribution, OperationalMetrics, Plan, Profile, Recommendation, Source } from '@/types'
+import type { Bootstrap, ContributionInput, ExerciseDetails, FeedbackEntry, KnowledgeContribution, OperationalMetrics, Plan, Profile, Recommendation, Source, TechniqueAnswer } from '@/types'
 
 const PROFILE_KEY = 'form-ai-demo-profile'
 export const getActiveProfileId = () => window.localStorage.getItem(PROFILE_KEY) || 'artem'
@@ -33,6 +33,8 @@ export const api = {
   }),
   resetDemo: () => request<Bootstrap>('/api/profile/reset', { method: 'POST', body: JSON.stringify({ confirm: true }) }),
   analyze: () => request<Recommendation>('/api/coach/analyze', { method: 'POST', body: '{}' }),
+  generatePlan: () => request<Bootstrap>('/api/plan/generate', { method: 'POST', body: '{}' }),
+  askTechnique: (question: string) => request<TechniqueAnswer>('/api/technique/ask', { method: 'POST', body: JSON.stringify({ question }) }),
   apply: (id: number) => request<Bootstrap>(`/api/coach/apply/${id}`, { method: 'POST', body: '{}' }),
   feedback: () => request<{ feedback: FeedbackEntry[] }>('/api/feedback'),
   metrics: () => request<OperationalMetrics>('/api/metrics'),

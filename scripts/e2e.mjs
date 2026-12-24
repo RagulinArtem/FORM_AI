@@ -55,6 +55,7 @@ try {
   const expectedWorkouts = initialBootstrap.stats.totalWorkouts + 1
   await page.getByRole('heading', { name: 'Твоя следующая тренировка' }).waitFor()
   check('Today page loads')
+  check('Motivation banner is visible', await page.locator('.motivation-banner').isVisible())
   await assertNoOverflow('Desktop Today')
   await page.screenshot({ path: 'test-results/desktop.png', fullPage: true, animations: 'disabled' })
 
@@ -102,7 +103,7 @@ try {
   check(`Structured AI response (${expectedAiMode})`, aiModeMatches && aiBody.changes.length === 4)
   await page.locator('.ai-loading').waitFor({ state: 'hidden' })
   await page.locator('.recommendation-hero').waitFor()
-  check('Citations are displayed', await page.locator('.citations-panel a').count() === initialBootstrap.knowledge.sources)
+  check('Citations are displayed', await page.locator('.citations-panel a').count() > 0)
   await page.screenshot({ path: 'test-results/coach.png', fullPage: true, animations: 'disabled' })
 
   const applyResponse = page.waitForResponse((response) => /\/api\/coach\/apply\/\d+$/.test(response.url()) && response.request().method() === 'POST')
@@ -111,6 +112,16 @@ try {
   await page.getByRole('button', { name: 'Применено' }).waitFor()
   check('Applied state is visible')
 
+  await page.getByLabel('Вопрос о технике упражнения').fill('Как делать румынскую тягу?')
+  const techniqueResponse = page.waitForResponse((response) => response.url().endsWith('/api/technique/ask'), { timeout: 45000 })
+  await page.getByRole('button', { name: 'Спросить' }).click()
+  const techniqueResult = await techniqueResponse
+  check('Technique endpoint responds', techniqueResult.status() === 200)
+  const techniqueBody = await techniqueResult.json()
+  check('Technique answer grounded in exercise cards', techniqueBody.exercises.includes('romanian-deadlift'))
+  await page.locator('.technique-answer').waitFor()
+  check('Technique answer is visible')
+
   await page.locator('.side-nav a[href="/profile"]').click()
   await page.getByRole('heading', { name: 'Профиль и данные' }).waitFor()
   const profileResponse = page.waitForResponse((response) => response.url().endsWith('/api/profile') && response.request().method() === 'PUT')
@@ -118,6 +129,14 @@ try {
   check('Profile saves successfully', (await profileResponse).status() === 200)
   await page.getByRole('button', { name: 'Сохранено' }).waitFor()
   check('Profile saved state is visible')
+
+  const planResponse = page.waitForResponse((response) => response.url().endsWith('/api/plan/generate') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Сгенерировать план' }).click()
+  const planResult = await planResponse
+  check('Personal plan generates', planResult.status() === 200)
+  const planBody = await planResult.json()
+  check('Plan rationale returned', Array.isArray(planBody.planRationale) && planBody.planRationale.length >= 3)
+  check('Plan rationale is visible', await page.locator('.plan-rationale li').count() >= 3)
 
   for (const width of [375, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 })

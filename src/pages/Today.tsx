@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronRight, CircleCheck, Clock3, Info, Play, RotateCcw, Sparkles } from 'lucide-react'
+import { BellRing, Check, ChevronRight, CircleCheck, Clock3, Flame, Info, Play, RotateCcw, Sparkles } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '@/lib/api'
 import type { Bootstrap, ExerciseDetails, Plan, Source } from '@/types'
@@ -103,6 +103,16 @@ export default function Today({ data, library, sources, onUpdate }: {
           ? <Link to="/coach" className="primary-button"><Sparkles size={18} />Разобрать с AI</Link>
           : <button type="button" className={started ? 'timer-button active' : 'timer-button'} onClick={() => setStarted((value) => !value)}><Clock3 size={18} />{started ? timer : 'Начать'}<span>{started ? 'Пауза' : <Play size={14} />}</span></button>}
       />
+
+      {data.motivation && (
+        <section className={data.motivation.due ? 'motivation-banner due' : 'motivation-banner'} aria-label="Мотивация и напоминание">
+          {data.motivation.due ? <BellRing size={22} /> : <Flame size={22} />}
+          <div>
+            <strong>{data.motivation.due ? 'Напоминание о тренировке' : `Серия ${data.motivation.streakWeeks} нед. подряд`}</strong>
+            <p>{data.motivation.message}</p>
+          </div>
+        </section>
+      )}
 
       <section className="workout-banner">
         <div><span className="workout-label">{data.plan.focus}</span><h2>{data.plan.title}</h2><p>{data.plan.exercises.length} упражнения · {totalSets} подходов · цель {data.profile.goal.toLowerCase()}</p></div>

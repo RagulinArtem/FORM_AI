@@ -274,7 +274,7 @@ function contributionSource(row) {
     id: `team-source-${row.id}`,
     title: row.source_title,
     shortTitle: row.title,
-    authors: `Проверенный материал команды · ${row.reviewer_name || 'Артём'}`,
+    authors: 'Проверенный материал команды FORM AI',
     year: new Date(`${row.updated_at.replace(' ', 'T')}Z`).getFullYear() || new Date().getFullYear(),
     url: row.source_url,
     doi: row.source_identifier,
@@ -284,7 +284,9 @@ function contributionSource(row) {
 
 export function getApprovedTeamKnowledge(exerciseIds = []) {
   const rows = db.prepare("SELECT * FROM knowledge_contributions WHERE status = 'approved' ORDER BY updated_at ASC").all()
-  return rows.filter((row) => row.kind === 'rule' || !row.exercise_id || exerciseIds.includes(row.exercise_id)).map((row) => ({
+  // Exercise-scoped cards (including rules tied to one exercise) are retrieved
+  // only when that exercise is in the current plan. Generic rules apply to all.
+  return rows.filter((row) => (row.exercise_id ? exerciseIds.includes(row.exercise_id) : row.kind === 'rule')).map((row) => ({
     id: `team-${row.id}`,
     kind: row.kind,
     title: row.title,
@@ -313,6 +315,30 @@ function getKnowledgeMetadata() {
   }
 }
 
+function buildMotivation(workouts, daysPerWeek) {
+  const last = workouts.at(-1)
+  const daysSinceLast = last ? Math.max(0, Math.floor((Date.now() - new Date(last.performedAt).getTime()) / 86400000)) : null
+  const expectedGapDays = Math.max(1, Math.round(7 / Math.max(1, daysPerWeek)))
+  let streakWeeks = 0
+  for (let week = 0; week < 12; week += 1) {
+    const from = Date.now() - (week + 1) * 7 * 86400000
+    const to = Date.now() - week * 7 * 86400000
+    const trained = workouts.some((workout) => {
+      const time = new Date(workout.performedAt).getTime()
+      return time > from && time <= to
+    })
+    if (!trained) break
+    streakWeeks += 1
+  }
+  const due = daysSinceLast === null || daysSinceLast >= expectedGapDays
+  let message
+  if (daysSinceLast === null) message = 'Запиши первую тренировку: AI-тренер начнёт отслеживать прогресс уже после неё.'
+  else if (daysSinceLast === 0) message = 'Тренировка уже в журнале. Восстановление — часть плана: следующий подход сделаем по графику.'
+  else if (due) message = `Прошло ${daysSinceLast} дн. с последней тренировки при графике ${daysPerWeek}× в неделю. Запланируй следующую — короткая сессия лучше пропуска.`
+  else message = `Темп держится: ${streakWeeks} нед. подряд с тренировками. Следующая сессия примерно через ${Math.max(1, expectedGapDays - daysSinceLast)} дн.`
+  return { daysSinceLast, expectedGapDays, streakWeeks, due, message }
+}
+
 export function getBootstrap(profileId = 'artem') {
   const profileRow = getProfileRow(profileId)
   const profile = serializeProfile(profileRow)
@@ -326,10 +352,17 @@ export function getBootstrap(profileId = 'artem') {
     plan: hydratePlan(db.prepare('SELECT * FROM plans WHERE profile_id = ?').get(profileId)),
     workouts,
     stats: calculateStats(workouts, profile.daysPerWeek),
+    motivation: buildMotivation(workouts, profile.daysPerWeek),
     recommendation: recommendationRow ? serializeRecommendation(recommendationRow) : null,
     knowledge: getKnowledgeMetadata(),
     aiConfigured: Boolean(process.env.AI_GATEWAY_URL || process.env.OPENROUTER_API_KEY),
   }
+}
+
+export function replacePlan(profileId, { title, focus, exercises: planExercises }) {
+  db.prepare('UPDATE plans SET title = ?, focus = ?, exercises_json = ? WHERE profile_id = ?')
+    .run(String(title).slice(0, 120), String(focus).slice(0, 120), JSON.stringify(planExercises), profileId)
+  return getPlan(profileId)
 }
 
 export function getRecentWorkouts(profileId, limit = 6) {
@@ -428,7 +461,19 @@ export function applyRecommendation(profileId, id) {
   const planExercises = JSON.parse(planRow.exercises_json)
   for (const change of recommendation.changes) {
     const exercise = planExercises.find((item) => item.exerciseId === change.exerciseId)
-    if (exercise && Number.isFinite(change.suggestedWeight) && change.suggestedWeight >= 0) {
+    if (!exercise || !Number.isFinite(change.suggestedWeight) || change.suggestedWeight < 0) continue
+    const current = Number(change.currentWeight)
+    // Re-validate bounds at apply time: an out-of-range or wrongly rounded
+    // change is skipped instead of being written into the plan.
+    if (change.action === 'increase' && Number.isFinite(current) && current > 0) {
+      const bound = current * 1.05
+      if (change.suggestedWeight > bound + 1e-9) continue
+      exercise.targetWeight = Math.min(Math.floor(change.suggestedWeight * 2 + 1e-9) / 2, Math.floor(bound * 2 + 1e-9) / 2)
+    } else if (change.action === 'reduce' && Number.isFinite(current) && current > 0) {
+      const bound = current * 0.9
+      if (change.suggestedWeight < bound - 1e-9) continue
+      exercise.targetWeight = Math.max(Math.ceil(change.suggestedWeight * 2 - 1e-9) / 2, Math.ceil(bound * 2 - 1e-9) / 2)
+    } else {
       exercise.targetWeight = Math.round(change.suggestedWeight * 2) / 2
     }
   }

@@ -158,6 +158,23 @@ export type OperationalMetrics = {
   pendingContributions: number
 }
 
+export type Motivation = {
+  daysSinceLast: number | null
+  expectedGapDays: number
+  streakWeeks: number
+  due: boolean
+  message: string
+}
+
+export type TechniqueAnswer = {
+  answer: string
+  exercises: string[]
+  citations: Source[]
+  model: string
+  mode: string
+  trace?: { retrievedIds: string[]; latencyMs: number; inputTokens?: number; outputTokens?: number }
+}
+
 export type Bootstrap = {
   activeProfileId: string
   profiles: DemoProfile[]
@@ -169,4 +186,6 @@ export type Bootstrap = {
   recommendation: Recommendation | null
   knowledge: { exercises: number; rules: number; sources: number; contributions: number; version: string }
   aiConfigured: boolean
+  motivation: Motivation
+  planRationale?: string[]
 }

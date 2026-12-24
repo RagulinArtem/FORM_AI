@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpenCheck, Check, Database, Minus, Plus, RotateCcw, Save, ShieldCheck } from 'lucide-react'
+import { BookOpenCheck, Check, Database, Dumbbell, Minus, Plus, RotateCcw, Save, ShieldCheck } from 'lucide-react'
 import { api } from '@/lib/api'
 import type { Bootstrap, Profile as ProfileType, Source } from '@/types'
 import { PageHeader } from '@/components/PageHeader'
@@ -12,6 +12,22 @@ export default function Profile({ data, sources, onUpdate }: { data: Bootstrap; 
   const [error, setError] = useState('')
   const [showReset, setShowReset] = useState(false)
   const [resetting, setResetting] = useState(false)
+  const [generating, setGenerating] = useState(false)
+  const [rationale, setRationale] = useState<string[]>([])
+
+  async function generatePlan() {
+    setGenerating(true)
+    setError('')
+    setRationale([])
+    try {
+      await api.updateProfile(profile)
+      const result = await api.generatePlan()
+      onUpdate(result)
+      setRationale(result.planRationale || [])
+      setSaved(false)
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Не удалось собрать план') }
+    finally { setGenerating(false) }
+  }
 
   async function resetDemo() {
     setResetting(true)
@@ -46,13 +62,21 @@ export default function Profile({ data, sources, onUpdate }: { data: Bootstrap; 
         <form className="profile-form" onSubmit={submit}>
           <div className="form-heading"><div className="profile-avatar">{profile.name.slice(0, 1).toUpperCase()}</div><div><h2>Настройки атлета</h2><p>Отдельный демо-профиль: {data.activeProfileId}</p></div></div>
           <label>Имя<input value={profile.name} maxLength={60} required onChange={(event) => setProfile({ ...profile, name: event.target.value })} /></label>
-          <label>Цель<select value={profile.goal} onChange={(event) => setProfile({ ...profile, goal: event.target.value })}><option>Сила и мышечная масса</option><option>Сила</option><option>Мышечная масса</option><option>Общая физическая форма</option></select></label>
+          <label>Цель<select value={profile.goal} onChange={(event) => setProfile({ ...profile, goal: event.target.value })}><option>Сила и мышечная масса</option><option>Сила</option><option>Мышечная масса</option><option>Выносливость и тонус</option><option>Общая физическая форма</option></select></label>
           <label>Опыт<select value={profile.level} onChange={(event) => setProfile({ ...profile, level: event.target.value })}><option>Новичок</option><option>Средний</option><option>Продвинутый</option></select></label>
           <div className="days-field"><span>Тренировок в неделю<small>Используется в цели регулярности</small></span><div><button type="button" aria-label="Уменьшить число тренировок" disabled={profile.daysPerWeek <= 1} onClick={() => setProfile({ ...profile, daysPerWeek: profile.daysPerWeek - 1 })}><Minus size={18} /></button><strong>{profile.daysPerWeek}</strong><button type="button" aria-label="Увеличить число тренировок" disabled={profile.daysPerWeek >= 7} onClick={() => setProfile({ ...profile, daysPerWeek: profile.daysPerWeek + 1 })}><Plus size={18} /></button></div></div>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button type="submit" className="primary-button" disabled={saving}>{saved ? <Check size={18} /> : <Save size={18} />}{saving ? 'Сохраняем…' : saved ? 'Сохранено' : 'Сохранить профиль'}</button>
           <button type="button" className="text-button reset-demo-button" onClick={() => setShowReset(true)}><RotateCcw size={16} />Восстановить демо-тренировки</button>
         </form>
+
+        <section className="plan-builder-panel">
+          <p className="overline">Персональный план</p>
+          <h2>Собрать план под профиль</h2>
+          <p className="muted-copy">Конструктор подберёт упражнения, диапазоны повторений и стартовые веса по цели, опыту и недельной частоте. Текущий план будет заменён; веса уже знакомых упражнений сохранятся.</p>
+          <button type="button" className="primary-button" disabled={generating} onClick={generatePlan}><Dumbbell size={18} />{generating ? 'Собираем план…' : 'Сгенерировать план'}</button>
+          {rationale.length > 0 && <ul className="plan-rationale">{rationale.map((line) => <li key={line}>{line}</li>)}</ul>}
+        </section>
 
         <aside className="data-panel">
           <p className="overline">Data & RAG</p><h2>Что знает система</h2><p>Тренировки и знания разделены. Это снижает риск выдуманной статистики и позволяет проверить источник рекомендации.</p>

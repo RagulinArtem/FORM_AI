@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Activity, ArrowRight, Bot, Check, ChevronRight, Copy, Database, ExternalLink, LoaderCircle, Minus, ShieldCheck, Sparkles, TrendingDown, TrendingUp } from 'lucide-react'
+import { Activity, ArrowRight, Bot, Check, ChevronRight, Copy, Database, ExternalLink, LoaderCircle, MessageCircleQuestion, Minus, ShieldCheck, Sparkles, TrendingDown, TrendingUp } from 'lucide-react'
 import { api } from '@/lib/api'
-import type { Bootstrap, Recommendation } from '@/types'
+import type { Bootstrap, Recommendation, TechniqueAnswer } from '@/types'
 import { PageHeader } from '@/components/PageHeader'
 
 const readinessLabels = {
@@ -17,7 +17,20 @@ export default function Coach({ data, onUpdate }: { data: Bootstrap; onUpdate: (
   const [applying, setApplying] = useState(false)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
+  const [question, setQuestion] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [techniqueAnswer, setTechniqueAnswer] = useState<TechniqueAnswer | null>(null)
   const ActiveReadinessIcon = recommendation ? readinessIcons[recommendation.readiness] : Minus
+
+  async function askTechnique(event: React.FormEvent) {
+    event.preventDefault()
+    if (question.trim().length < 3) return
+    setAsking(true)
+    setTechniqueAnswer(null)
+    try { setTechniqueAnswer(await api.askTechnique(question.trim())) }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Не удалось ответить на вопрос') }
+    finally { setAsking(false) }
+  }
 
   function copyEvidence() {
     if (!recommendation?.trace) return
@@ -109,6 +122,18 @@ export default function Coach({ data, onUpdate }: { data: Bootstrap; onUpdate: (
 
         <div className="apply-bar"><div><strong>{recommendation.status === 'applied' ? 'Рекомендация применена' : 'Обновить программу?'}</strong><span>{recommendation.status === 'applied' ? 'Новые веса уже стоят в следующей тренировке.' : 'Изменятся только указанные рабочие веса.'}</span></div><button type="button" className={recommendation.status === 'applied' ? 'secondary-button' : 'primary-button'} disabled={recommendation.status === 'applied' || applying} onClick={apply}>{recommendation.status === 'applied' ? <Check size={18} /> : <ChevronRight size={18} />}{recommendation.status === 'applied' ? 'Применено' : applying ? 'Применяем…' : 'Применить'}</button></div>
       </>}
+      <section className="technique-panel">
+        <div className="technique-heading"><MessageCircleQuestion size={22} /><div><h2>Вопрос о технике</h2><p>Ответ строится только по карточкам упражнений из базы знаний, со ссылками на источники.</p></div></div>
+        <form className="technique-form" onSubmit={askTechnique}>
+          <input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Например: как правильно делать румынскую тягу?" maxLength={500} aria-label="Вопрос о технике упражнения" />
+          <button type="submit" className="primary-button" disabled={asking || question.trim().length < 3}>{asking ? <LoaderCircle className="spin" size={18} /> : <MessageCircleQuestion size={18} />}{asking ? 'Ищем по карточкам…' : 'Спросить'}</button>
+        </form>
+        {techniqueAnswer && <article className="technique-answer">
+          <div className="recommendation-top"><span className="model-name">{techniqueAnswer.mode === 'llm+rag' ? techniqueAnswer.model : 'Ответ по карточкам без LLM'}</span>{techniqueAnswer.trace?.latencyMs ? <span className="model-name">{(techniqueAnswer.trace.latencyMs / 1000).toFixed(1)} с</span> : null}</div>
+          <p className="technique-answer-text">{techniqueAnswer.answer}</p>
+          {techniqueAnswer.citations.length > 0 && <div className="technique-citations">{techniqueAnswer.citations.map((source) => <a key={source.id} href={source.url} target="_blank" rel="noreferrer"><strong>{source.shortTitle}</strong><ExternalLink size={15} /></a>)}</div>}
+        </article>}
+      </section>
       {error && <div className="error-banner" role="alert">{error}</div>}
     </div>
   )

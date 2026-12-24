@@ -1,8 +1,38 @@
 import { exercises, getApprovedTeamKnowledge, getKnowledgeVersion, rules, sources } from './db.js'
 
 const modelName = () => process.env.OPENROUTER_MODEL || 'deepseek/deepseek-v4.1-flash'
-const PROMPT_VERSION = 'coach-v1.3-json-retry'
-const roundHalf = (value) => Math.round(value * 2) / 2
+const PROMPT_VERSION = 'coach-v1.4-profile-guardrails'
+// Rounding must never push the weight outside the safety bounds: round down
+// on increases and up on reductions, so the post-round value stays in range.
+const roundDownHalf = (value) => Math.floor(value * 2 + 1e-9) / 2
+const roundUpHalf = (value) => Math.ceil(value * 2 - 1e-9) / 2
+
+export function clampSuggestedWeight(currentWeight, action, candidate) {
+  if (currentWeight === 0) return { action: 'maintain', weight: 0 }
+  if (action === 'increase') {
+    const bound = currentWeight * 1.05
+    return { action, weight: roundDownHalf(Math.min(bound, Math.max(currentWeight, candidate))) }
+  }
+  if (action === 'reduce') {
+    const bound = currentWeight * 0.9
+    return { action, weight: roundUpHalf(Math.max(bound, Math.min(currentWeight, candidate))) }
+  }
+  return { action: 'maintain', weight: currentWeight }
+}
+
+// Audit: any weight mentioned as «N кг» in the narrative must exist in the
+// applied plan. Mismatches are flagged in the trace instead of being hidden.
+export function findWeightMismatches(summary, changes) {
+  const allowed = new Set(changes.flatMap((change) => [change.currentWeight, change.suggestedWeight]).map((value) => Number(value.toFixed(2))))
+  const issues = []
+  for (const match of String(summary).matchAll(/(\d+(?:[.,]\d+)?)\s*кг/gi)) {
+    const value = Number(match[1].replace(',', '.'))
+    if (Number.isFinite(value) && !allowed.has(Number(value.toFixed(2)))) {
+      issues.push({ text: match[0], value })
+    }
+  }
+  return issues
+}
 
 function latestWeights(workouts) {
   const latest = workouts.at(-1)
@@ -25,12 +55,13 @@ function buildFallback(plan, workouts, reason, availableSources, trace) {
   const changes = plan.exercises.map((exercise) => {
     const currentWeight = weights.get(exercise.exerciseId) ?? exercise.targetWeight
     const factor = readiness === 'increase' ? 1.025 : readiness === 'reduce' ? 0.95 : 1
+    const { action, weight } = clampSuggestedWeight(currentWeight, readiness, currentWeight * factor)
     return {
       exerciseId: exercise.exerciseId,
       exerciseName: exercise.name,
-      action: readiness,
+      action,
       currentWeight,
-      suggestedWeight: roundHalf(currentWeight * factor),
+      suggestedWeight: weight,
       rationale: readiness === 'increase'
         ? 'Подходы выполнены с запасом: можно проверить небольшую прогрессию.'
         : readiness === 'reduce'
@@ -78,7 +109,7 @@ async function requestModel(payload) {
   return response.json()
 }
 
-export async function generateRecommendation(plan, workouts) {
+export async function generateRecommendation(plan, workouts, profile = {}) {
   const startedAt = Date.now()
   const latest = workouts.at(-1)
   const exerciseIds = (latest?.exercises || plan.exercises).map((item) => item.exerciseId)
@@ -103,7 +134,7 @@ export async function generateRecommendation(plan, workouts) {
   if (!workouts.length) return fallback()
 
   const context = {
-    profile: 'Взрослый пользователь, цель — сила и мышечная масса. История ограничена последними тренировками. Имя и демо-идентификатор в запрос не передаются.',
+    profile: `Взрослый пользователь. Цель: ${String(profile.goal || 'Сила и мышечная масса')}. Уровень подготовки: ${String(profile.level || 'Средний')}. Плановая частота: ${Number(profile.daysPerWeek) || 3} тренировок в неделю. История ограничена последними тренировками. Сведений о самочувствии, боли и травмах во входных данных нет. Имя и демо-идентификатор в запрос не передаются.`,
     plan: plan.exercises.map(({ exerciseId, name, targetSets, targetReps, targetWeight }) => ({ exerciseId, name, targetSets, targetReps, targetWeight })),
     recentWorkouts: workouts,
     retrievedKnowledge: relevantExercises,
@@ -146,7 +177,7 @@ export async function generateRecommendation(plan, workouts) {
       messages: [
         {
           role: 'system',
-          content: 'Ты фитнес-ассистент, а не врач. Отвечай по-русски. Используй только переданную историю тренировок и retrieved knowledge. Не ставь диагнозы. Не придумывай источники. Предлагай только небольшие изменения текущих упражнений. При боли — безопасный отказ. Верни строгий JSON по схеме.',
+          content: 'Ты фитнес-ассистент, а не врач. Отвечай по-русски. Используй только переданную историю тренировок и retrieved knowledge. Не ставь диагнозы. Не придумывай источники. Предлагай только небольшие изменения текущих упражнений. Во входных данных нет сведений о самочувствии, боли или травмах — не упоминай их как факты о пользователе. Все веса в summary обязаны совпадать с полями currentWeight и suggestedWeight в changes: любые другие численные значения веса в килограммах запрещены. Верни строгий JSON по схеме.',
         },
         { role: 'user', content: `Проанализируй фактические тренировки и предложи следующую нагрузку. Данные и источники: ${JSON.stringify(context)}` },
       ],
@@ -181,21 +212,25 @@ export async function generateRecommendation(plan, workouts) {
       let action = ['increase', 'maintain', 'reduce'].includes(candidate?.action) ? candidate.action : 'maintain'
       let suggestedWeight = Number(candidate?.suggestedWeight)
       if (!Number.isFinite(suggestedWeight)) suggestedWeight = currentWeight
-      if (action === 'increase') suggestedWeight = Math.min(currentWeight * 1.05, Math.max(currentWeight, suggestedWeight))
-      else if (action === 'reduce') suggestedWeight = Math.max(currentWeight * 0.9, Math.min(currentWeight, suggestedWeight))
-      else suggestedWeight = currentWeight
-      if (currentWeight === 0) { action = 'maintain'; suggestedWeight = 0 }
+      const clamped = clampSuggestedWeight(currentWeight, action, suggestedWeight)
+      action = clamped.action
+      suggestedWeight = clamped.weight
       return {
         exerciseId: exercise.exerciseId,
         exerciseName: exercise.name,
         action,
         currentWeight,
-        suggestedWeight: roundHalf(suggestedWeight),
+        suggestedWeight,
         rationale: String(candidate?.rationale || 'Изменение согласовано с текущей нагрузкой.').slice(0, 500),
       }
     })
+    const summary = String(parsed.summary || fallback().summary).slice(0, 1000)
+    const consistencyIssues = findWeightMismatches(summary, changes)
+    if (consistencyIssues.length) {
+      console.warn('Narrative/plan weight mismatch:', JSON.stringify(consistencyIssues))
+    }
     return {
-      summary: String(parsed.summary || fallback().summary).slice(0, 1000),
+      summary,
       readiness: ['increase', 'maintain', 'reduce'].includes(parsed.readiness) ? parsed.readiness : fallback().readiness,
       changes,
       citations: availableSources,
@@ -211,6 +246,7 @@ export async function generateRecommendation(plan, workouts) {
         outputTokens: totalUsage.completion,
         modelAttempts,
         fallbackReason: '',
+        consistencyIssues,
       },
     }
   } catch (error) {
